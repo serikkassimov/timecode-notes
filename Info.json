@@ -1,0 +1,14 @@
+{
+  "name": "Timecode Notes",
+  "identifier": "io.github.timecode-notes",
+  "version": "1.0.0",
+  "description": "Pause the video, bookmark the timecode and add a comment. Jump back to any note instantly.",
+  "author": {
+    "name": "You"
+  },
+  "entry": "main.js",
+  "permissions": [
+    "show-osd",
+    "file-system"
+  ]
+}

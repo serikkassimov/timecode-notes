@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8"/>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            font-size: 13px;
+            background: #1c1c1e;
+            color: #f2f2f7;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ── toolbar ── */
+        #toolbar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 14px;
+            border-bottom: 1px solid rgba(255,255,255,.1);
+            flex-shrink: 0;
+        }
+        #fname { flex: 1; font-size: 11px; color: #636366; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #btn-add {
+            background: #E8593C; color: #fff; border: none; border-radius: 7px;
+            padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+        }
+        #btn-add:hover { opacity: .85; }
+
+        /* ── compose ── */
+        #compose {
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+            padding: 12px 14px;
+            background: #2c2c2e;
+            border-bottom: 1px solid rgba(255,255,255,.1);
+            flex-shrink: 0;
+        }
+        #compose.on { display: flex; }
+        #compose-tc {
+            font-family: monospace; font-size: 13px; font-weight: 700;
+            color: #E8593C; background: rgba(232,89,60,.15);
+            border-radius: 6px; padding: 2px 9px; display: inline-block;
+        }
+        #compose-ta {
+            width: 100%; padding: 8px 10px;
+            background: #3a3a3c; color: #f2f2f7;
+            border: 1px solid rgba(255,255,255,.15); border-radius: 8px;
+            font-family: inherit; font-size: 13px; resize: none; outline: none;
+            min-height: 60px;
+        }
+        #compose-ta:focus { border-color: #E8593C; }
+        #compose-ta::placeholder { color: #636366; }
+        .compose-row { display: flex; gap: 8px; justify-content: flex-end; }
+        .btn-cancel { background: #3a3a3c; color: #8e8e93; border: none; border-radius: 7px; padding: 5px 14px; font-size: 12px; cursor: pointer; }
+        .btn-save   { background: #E8593C; color: #fff;    border: none; border-radius: 7px; padding: 5px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+
+        /* ── list ── */
+        #list-wrap {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        #list-wrap::-webkit-scrollbar { width: 4px; }
+        #list-wrap::-webkit-scrollbar-thumb { background: rgba(255,255,255,.15); border-radius: 2px; }
+
+        #empty { color: #636366; font-size: 12px; text-align: center; padding: 40px 0; line-height: 1.8; }
+        #empty kbd {
+            display: inline-block; background: #3a3a3c;
+            border: 1px solid rgba(255,255,255,.2); border-radius: 4px;
+            padding: 0 5px; font-family: monospace; font-size: 11px; color: #f2f2f7;
+        }
+
+        .note {
+            background: #2c2c2e;
+            border: 1px solid rgba(255,255,255,.08);
+            border-radius: 10px;
+            padding: 9px 12px;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        .note:hover .note-del { opacity: 1; }
+        .note-tc {
+            font-family: monospace; font-size: 11px; font-weight: 700;
+            color: #E8593C; background: rgba(232,89,60,.15);
+            border-radius: 5px; padding: 2px 7px; white-space: nowrap; flex-shrink: 0;
+            cursor: pointer; transition: background .12s;
+        }
+        .note-tc:hover { background: rgba(232,89,60,.32); }
+        .note-body { flex: 1; min-width: 0; }
+        .note-text {
+            font-size: 13px; color: #f2f2f7; line-height: 1.4; word-break: break-word;
+            cursor: text; border-radius: 4px; padding: 1px 3px; margin: -1px -3px;
+            transition: background .12s;
+        }
+        .note-text:hover { background: rgba(255,255,255,.07); }
+        .note-meta { font-size: 10px; color: #636366; margin-top: 3px; }
+        .note-del {
+            background: none; border: none; color: #636366; font-size: 16px;
+            cursor: pointer; padding: 0 2px; flex-shrink: 0; opacity: 0; line-height: 1;
+        }
+        .note-del:hover { color: #ff3b30; }
+
+        /* ── hint ── */
+        #hint { padding: 6px 14px; border-top: 1px solid rgba(255,255,255,.08); font-size: 11px; color: #636366; flex-shrink: 0; }
+    </style>
+</head>
+<body>
+
+<div id="toolbar">
+    <span id="fname">No file loaded</span>
+    <button id="btn-add" data-clickable>+ Add Note</button>
+</div>
+
+<div id="compose">
+    <span id="compose-tc">00:00</span>
+    <textarea id="compose-ta" data-clickable placeholder="What's happening at this moment?"></textarea>
+    <div class="compose-row">
+        <button class="btn-cancel" data-clickable id="btn-cancel">Cancel</button>
+        <button class="btn-save"   data-clickable id="btn-save">Save</button>
+    </div>
+</div>
+
+<div id="list-wrap">
+    <div id="empty">No notes yet.<br>Press <kbd>N</kbd> in the player to add one.</div>
+</div>
+
+<div id="hint">Click <span style="color:#E8593C">timecode</span> to jump · Click <span style="color:#f2f2f7">text</span> to edit</div>
+
+<script>
+    var composeTime = 0;
+
+    // ── Tell main.js we are ready ─────────────────────────────────────────────────
+    // Use a small delay so all onMessage handlers below are registered first
+    setTimeout(function() {
+        iina.postMessage("ready", {});
+    }, 50);
+
+    // ── Receive from main.js ──────────────────────────────────────────────────────
+
+    iina.onMessage("notes-updated", function(d) {
+        var notes = d.notes || [];
+        document.getElementById("fname").textContent = d.fileName || "No file loaded";
+        renderList(notes);
+    });
+
+    iina.onMessage("start-compose", function(d) {
+        composeTime = d.time;
+        document.getElementById("compose-tc").textContent = d.timeLabel || fmt(d.time);
+        document.getElementById("compose-ta").value = "";
+        document.getElementById("compose").classList.add("on");
+        document.getElementById("compose-ta").focus();
+    });
+
+    // ── Buttons ───────────────────────────────────────────────────────────────────
+
+    document.getElementById("btn-add").addEventListener("click", function() {
+        iina.postMessage("request-position", {});
+    });
+
+    document.getElementById("btn-cancel").addEventListener("click", function() {
+        document.getElementById("compose").classList.remove("on");
+    });
+
+    document.getElementById("btn-save").addEventListener("click", save);
+
+    document.getElementById("compose-ta").addEventListener("keydown", function(e) {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); }
+        if (e.key === "Escape") { document.getElementById("compose").classList.remove("on"); }
+    });
+
+    function save() {
+        var text = document.getElementById("compose-ta").value.trim();
+        iina.postMessage("save-note", { time: composeTime, text: text || "(no comment)" });
+        document.getElementById("compose").classList.remove("on");
+    }
+
+    // ── Render list ───────────────────────────────────────────────────────────────
+
+    function renderList(notes) {
+        var wrap = document.getElementById("list-wrap");
+
+        // remove old note elements, keep #empty
+        var old = wrap.querySelectorAll(".note");
+        for (var i = 0; i < old.length; i++) wrap.removeChild(old[i]);
+
+        var empty = document.getElementById("empty");
+
+        if (!notes.length) {
+            empty.style.display = "block";
+            return;
+        }
+        empty.style.display = "none";
+
+        // build cards
+        for (var i = 0; i < notes.length; i++) {
+            wrap.appendChild(makeCard(notes[i]));
+        }
+    }
+
+    function makeCard(n) {
+        var card = document.createElement("div");
+        card.className = "note";
+
+        // ── Таймкод: клик = прыжок к позиции ──────────────────────────────────────
+        var tc = document.createElement("span");
+        tc.className = "note-tc";
+        tc.setAttribute("data-clickable", "");
+        tc.title = "Jump to " + fmt(n.time);
+        tc.textContent = fmt(n.time);
+        tc.addEventListener("click", function(e) {
+            e.stopPropagation();
+            iina.postMessage("jump-to", { time: n.time });
+        });
+
+        // ── Текст: клик = редактировать ───────────────────────────────────────────
+        var body = document.createElement("div");
+        body.className = "note-body";
+
+        var textEl = document.createElement("div");
+        textEl.className = "note-text";
+        textEl.setAttribute("data-clickable", "");
+        textEl.title = "Click to edit";
+        textEl.textContent = n.text;
+        textEl.addEventListener("click", function(e) {
+            e.stopPropagation();
+            startEdit(n, textEl);
+        });
+
+        var meta = document.createElement("div");
+        meta.className = "note-meta";
+        meta.textContent = fmtDate(n.createdAt);
+
+        body.appendChild(textEl);
+        body.appendChild(meta);
+
+        // ── Удалить ───────────────────────────────────────────────────────────────
+        var del = document.createElement("button");
+        del.className = "note-del";
+        del.setAttribute("data-clickable", "");
+        del.title = "Delete";
+        del.textContent = "×";
+        del.addEventListener("click", function(e) {
+            e.stopPropagation();
+            iina.postMessage("delete-note", { id: n.id });
+        });
+
+        card.appendChild(tc);
+        card.appendChild(body);
+        card.appendChild(del);
+
+        return card;
+    }
+
+    function startEdit(note, textEl) {
+        // не начинать второе редактирование пока первое не завершено
+        if (textEl.tagName === "TEXTAREA") return;
+
+        var ta = document.createElement("textarea");
+        ta.setAttribute("data-clickable", "");
+        ta.value = note.text;
+        ta.rows = 2;
+        ta.style.cssText = "width:100%;background:#3a3a3c;color:#f2f2f7;" +
+            "border:1px solid #E8593C;border-radius:5px;padding:3px 7px;" +
+            "font-family:inherit;font-size:13px;resize:none;outline:none;display:block;";
+        textEl.replaceWith(ta);
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+
+        function commit() {
+            var v = ta.value.trim();
+            if (v && v !== note.text) iina.postMessage("edit-note", { id: note.id, text: v });
+            var s = document.createElement("div");
+            s.className = "note-text";
+            s.setAttribute("data-clickable", "");
+            s.title = "Click to edit";
+            s.textContent = v || note.text;
+            s.addEventListener("click", function(e) {
+                e.stopPropagation();
+                startEdit({ id: note.id, text: s.textContent }, s);
+            });
+            ta.replaceWith(s);
+        }
+
+        ta.addEventListener("keydown", function(e) {
+            if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); commit(); }
+            if (e.key === "Escape") { ta.value = note.text; commit(); }
+        });
+        ta.addEventListener("blur", commit);
+        ta.addEventListener("click", function(e) { e.stopPropagation(); });
+    }
+
+    // ── Utils ─────────────────────────────────────────────────────────────────────
+
+    function fmt(sec) {
+        var s = Math.floor(sec), h = Math.floor(s/3600),
+            m = Math.floor((s%3600)/60), ss = s%60;
+        function p(n) { return String(n).padStart(2,"0"); }
+        return h ? h+":"+p(m)+":"+p(ss) : p(m)+":"+p(ss);
+    }
+
+    function fmtDate(iso) {
+        try {
+            var d = new Date(iso);
+            return d.toLocaleDateString([],{month:"short",day:"numeric"})
+                + " " + d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+        } catch(e) { return ""; }
+    }
+</script>
+</body>
+</html>

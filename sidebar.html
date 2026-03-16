@@ -1,0 +1,409 @@
+// Timecode Notes – main entry
+
+const { core, event, standaloneWindow, menu, input, utils, console: con } = iina;
+
+// ── Storage ───────────────────────────────────────────────────────────────────
+
+const DATA_PATH = "@data/notes.json";
+
+function loadAll() {
+try {
+const raw = utils.readFile(utils.resolvePath(DATA_PATH));
+return raw ? JSON.parse(raw) : {};
+} catch (e) { return {}; }
+}
+
+function saveAll(db) {
+utils.writeFile(utils.resolvePath(DATA_PATH), JSON.stringify(db, null, 2));
+}
+
+// ── State ─────────────────────────────────────────────────────────────────────
+
+let currentFile = null;
+let windowReady = false;       // true once webview sent "ready"
+let pendingCompose = null;     // buffered start-compose payload
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function formatTime(seconds) {
+const s = Math.floor(seconds);
+const h = Math.floor(s / 3600);
+const m = Math.floor((s % 3600) / 60);
+const sec = s % 60;
+const pad = n => String(n).padStart(2, "0");
+return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+}
+
+function pushNotes() {
+if (!currentFile) return;
+const db = loadAll();
+standaloneWindow.postMessage("notes-updated", {
+notes: db[currentFile] || [],
+fileName: currentFile.split("/").pop(),
+});
+}
+
+// ── Window HTML (inline, no file path issues) ─────────────────────────────────
+
+const HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <style>
+        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+        :root{
+            --a:#E8593C;--as:rgba(232,89,60,.13);
+            --bg:#1c1c1e;--bg2:#2c2c2e;--bg3:#3a3a3c;
+            --bd:rgba(255,255,255,.10);--bd2:rgba(255,255,255,.18);
+            --t:#f2f2f7;--t2:#8e8e93;--t3:#555;
+            --r:10px;--mono:"SF Mono",ui-monospace,monospace
+        }
+        @media(prefers-color-scheme:light){:root{
+            --bg:#f2f2f7;--bg2:#fff;--bg3:#e5e5ea;
+            --bd:rgba(0,0,0,.09);--bd2:rgba(0,0,0,.16);
+            --t:#1c1c1e;--t2:#6e6e73;--t3:#aaa
+        }}
+        html,body{background:var(--bg);color:var(--t);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;font-size:13px;line-height:1.5;height:100%;-webkit-font-smoothing:antialiased}
+        #root{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+
+        /* toolbar */
+        #toolbar{display:flex;align-items:center;gap:8px;padding:11px 14px 9px;border-bottom:1px solid var(--bd);flex-shrink:0}
+        #fname{flex:1;font-size:12px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        #ncount{font-size:11px;color:var(--t3);white-space:nowrap}
+        #btn-add{display:flex;align-items:center;gap:5px;padding:5px 12px;border:none;border-radius:7px;background:var(--a);color:#fff;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0}
+        #btn-add:hover{opacity:.85}
+
+        /* compose */
+        #compose{margin:10px 14px 0;background:var(--bg2);border:1px solid var(--bd2);border-radius:var(--r);padding:12px;display:none;flex-direction:column;gap:10px;flex-shrink:0}
+        #compose.on{display:flex}
+        .crow{display:flex;align-items:center;gap:8px}
+        #ctc{font-family:var(--mono);font-size:14px;font-weight:600;color:var(--a);background:var(--as);border-radius:6px;padding:3px 10px}
+        .chint{font-size:11px;color:var(--t3);margin-left:auto}
+        #cinput{width:100%;padding:8px 10px;border:1px solid var(--bd2);border-radius:8px;background:var(--bg3);color:var(--t);font-family:inherit;font-size:13px;resize:none;outline:none;min-height:68px}
+        #cinput:focus{border-color:var(--a)}
+        #cinput::placeholder{color:var(--t3)}
+        .cact{display:flex;gap:8px;justify-content:flex-end}
+        .bcancel{padding:5px 14px;border:1px solid var(--bd2);border-radius:7px;background:none;color:var(--t2);font-size:12px;cursor:pointer}
+        .bcancel:hover{background:var(--bg3)}
+        .bsave{padding:5px 14px;border:none;border-radius:7px;background:var(--a);color:#fff;font-size:12px;font-weight:600;cursor:pointer}
+        .bsave:hover{opacity:.85}
+
+        /* list */
+        #list{flex:1;overflow-y:auto;padding:10px 14px 14px;display:flex;flex-direction:column;gap:6px}
+        #list::-webkit-scrollbar{width:4px}
+        #list::-webkit-scrollbar-thumb{background:var(--bd2);border-radius:2px}
+
+        /* empty */
+        #empty{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;gap:10px;text-align:center;padding:40px 20px;color:var(--t2)}
+        #empty svg{opacity:.35}
+        #empty p{font-size:12px;line-height:1.7}
+        #empty kbd{display:inline-block;background:var(--bg3);border:1px solid var(--bd2);border-radius:4px;padding:1px 5px;font-family:var(--mono);font-size:11px;color:var(--t)}
+
+        /* card */
+        .card{background:var(--bg2);border:1px solid var(--bd);border-radius:var(--r);padding:10px 12px;display:grid;grid-template-columns:auto 1fr auto;column-gap:10px;cursor:pointer;transition:border-color .12s,background .12s}
+        .card:hover{border-color:rgba(232,89,60,.3);background:var(--bg3)}
+        .card:hover .cact2{opacity:1}
+        .ctc{grid-column:1;grid-row:1/3;align-self:center;font-family:var(--mono);font-size:12px;font-weight:600;color:var(--a);background:var(--as);border-radius:5px;padding:3px 8px;white-space:nowrap}
+        .cbody{grid-column:2;display:flex;flex-direction:column;gap:2px;align-self:center}
+        .ctext{font-size:13px;color:var(--t);word-break:break-word;line-height:1.4}
+        .cmeta{font-size:10px;color:var(--t3)}
+        .cact2{grid-column:3;align-self:center;display:flex;gap:4px;opacity:0;transition:opacity .12s}
+        .cbtn{width:24px;height:24px;border:none;border-radius:6px;background:var(--bg3);color:var(--t2);font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1}
+        .cbtn:hover{background:var(--bd2);color:var(--t)}
+        .cbtn.del:hover{background:rgba(255,59,48,.18);color:#ff3b30}
+        .cedit{width:100%;background:var(--bg3);border:1px solid var(--a);border-radius:5px;padding:3px 7px;outline:none;font-family:inherit;font-size:13px;color:var(--t);resize:none}
+
+        /* hint */
+        #hint{padding:6px 14px;border-top:1px solid var(--bd);font-size:11px;color:var(--t3);display:flex;gap:12px;flex-shrink:0}
+        #hint kbd{display:inline-block;background:var(--bg3);border:1px solid var(--bd2);border-radius:3px;padding:0 4px;font-family:var(--mono);font-size:10px;color:var(--t2);margin-right:3px}
+    </style>
+</head>
+<body>
+<div id="root">
+
+    <div id="toolbar">
+        <span id="fname">No file loaded</span>
+        <span id="ncount"></span>
+        <button id="btn-add" data-clickable>+ Add Note</button>
+    </div>
+
+    <div id="compose">
+        <div class="crow">
+            <span id="ctc">00:00</span>
+            <span class="chint">Return = save &nbsp;·&nbsp; Esc = cancel</span>
+        </div>
+        <textarea id="cinput" data-clickable placeholder="What's happening at this moment?"></textarea>
+        <div class="cact">
+            <button class="bcancel" data-clickable>Cancel</button>
+            <button class="bsave"   data-clickable>Save note</button>
+        </div>
+    </div>
+
+    <div id="list">
+        <div id="empty">
+            <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+                <rect x="6" y="4" width="28" height="33" rx="4" stroke="currentColor" stroke-width="1.6"/>
+                <line x1="12" y1="14" x2="28" y2="14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                <line x1="12" y1="20" x2="28" y2="20" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                <line x1="12" y1="26" x2="20" y2="26" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <p>No notes yet.<br>Press <kbd>N</kbd> in the player to add one.</p>
+        </div>
+    </div>
+
+    <div id="hint">
+        <span><kbd>click</kbd>Jump to timecode</span>
+        <span><kbd>dbl-click</kbd>Edit note</span>
+    </div>
+
+</div>
+<script>
+    var notes = [], composeTime = 0, editingId = null;
+
+    // Tell main.js we are ready
+    iina.postMessage("ready", {});
+
+    // ── Messages from main.js ─────────────────────────────────────────────────────
+    iina.onMessage("notes-updated", function(d) {
+        notes = d.notes || [];
+        document.getElementById("fname").textContent = d.fileName || "No file loaded";
+        var c = notes.length;
+        document.getElementById("ncount").textContent = c ? (c + " note" + (c>1?"s":"")) : "";
+        renderList();
+    });
+
+    iina.onMessage("start-compose", function(d) {
+        openCompose(d.time, d.timeLabel);
+    });
+
+    iina.onMessage("position", function(d) {
+        openCompose(d.time, fmt(d.time));
+    });
+
+    // ── Helpers ───────────────────────────────────────────────────────────────────
+    function fmt(sec) {
+        var s=Math.floor(sec), h=Math.floor(s/3600), m=Math.floor((s%3600)/60), ss=s%60;
+        var p=function(n){return String(n).padStart(2,"0");};
+        return h ? h+":"+p(m)+":"+p(ss) : p(m)+":"+p(ss);
+    }
+    function fmtDate(iso) {
+        try {
+            var d=new Date(iso);
+            return d.toLocaleDateString([],{month:"short",day:"numeric"})+" "+d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+        } catch(e){return "";}
+    }
+
+    // ── Compose ───────────────────────────────────────────────────────────────────
+    document.getElementById("btn-add").addEventListener("click", function() {
+        iina.postMessage("request-position", {});
+    });
+    document.querySelector(".bcancel").addEventListener("click", cancelCompose);
+    document.querySelector(".bsave").addEventListener("click", saveNote);
+
+    function openCompose(time, label) {
+        composeTime = time;
+        document.getElementById("ctc").textContent = label || fmt(time);
+        document.getElementById("cinput").value = "";
+        document.getElementById("compose").classList.add("on");
+        document.getElementById("cinput").focus();
+    }
+    function cancelCompose() {
+        document.getElementById("compose").classList.remove("on");
+    }
+    function saveNote() {
+        var text = document.getElementById("cinput").value.trim();
+        iina.postMessage("save-note", { time: composeTime, text: text });
+        cancelCompose();
+    }
+
+    document.getElementById("cinput").addEventListener("keydown", function(e) {
+        if (e.key==="Enter" && !e.shiftKey) { e.preventDefault(); saveNote(); }
+        if (e.key==="Escape") cancelCompose();
+    });
+
+    // ── List ──────────────────────────────────────────────────────────────────────
+    function renderList() {
+        var wrap = document.getElementById("list");
+        var empty = document.getElementById("empty");
+        wrap.querySelectorAll(".card").forEach(function(el){wrap.removeChild(el);});
+        if (!notes.length) { empty.style.display="flex"; return; }
+        empty.style.display = "none";
+        notes.forEach(function(n) { wrap.appendChild(makeCard(n)); });
+    }
+
+    function makeCard(note) {
+        var card = document.createElement("div");
+        card.className = "card";
+        card.setAttribute("data-clickable","");
+        card.dataset.id = note.id;
+
+        var tc = document.createElement("span");
+        tc.className = "ctc";
+        tc.textContent = fmt(note.time);
+
+        var body = document.createElement("div");
+        body.className = "cbody";
+
+        var txt = document.createElement("span");
+        txt.className = "ctext";
+        txt.textContent = note.text;
+        txt.addEventListener("dblclick", function(e){ e.stopPropagation(); startEdit(note, txt); });
+
+        var meta = document.createElement("div");
+        meta.className = "cmeta";
+        meta.textContent = fmtDate(note.createdAt);
+
+        body.appendChild(txt);
+        body.appendChild(meta);
+
+        var acts = document.createElement("div");
+        acts.className = "cact2";
+
+        var eb = document.createElement("button");
+        eb.className = "cbtn";
+        eb.setAttribute("data-clickable","");
+        eb.title = "Edit";
+        eb.textContent = "✎";
+        eb.addEventListener("click", function(e){ e.stopPropagation(); startEdit(note, txt); });
+
+        var db = document.createElement("button");
+        db.className = "cbtn del";
+        db.setAttribute("data-clickable","");
+        db.title = "Delete";
+        db.textContent = "×";
+        db.addEventListener("click", function(e){ e.stopPropagation(); iina.postMessage("delete-note",{id:note.id}); });
+
+        acts.appendChild(eb);
+        acts.appendChild(db);
+        card.appendChild(tc);
+        card.appendChild(body);
+        card.appendChild(acts);
+
+        card.addEventListener("click", function(e){
+            if (e.target.closest(".cact2")) return;
+            iina.postMessage("jump-to", {time: note.time});
+        });
+
+        return card;
+    }
+
+    function startEdit(note, txtEl) {
+        if (editingId !== null) return;
+        editingId = note.id;
+        var ta = document.createElement("textarea");
+        ta.className = "cedit";
+        ta.setAttribute("data-clickable","");
+        ta.value = note.text;
+        ta.rows = 2;
+        txtEl.replaceWith(ta);
+        ta.focus();
+        function commit() {
+            var v = ta.value.trim();
+            if (v && v !== note.text) iina.postMessage("edit-note",{id:note.id,text:v});
+            var s = document.createElement("span");
+            s.className = "ctext";
+            s.textContent = v || note.text;
+            s.addEventListener("dblclick", function(e){ e.stopPropagation(); startEdit({id:note.id,text:s.textContent},s); });
+            ta.replaceWith(s);
+            editingId = null;
+        }
+        ta.addEventListener("keydown", function(e){
+            if (e.key==="Enter"&&!e.shiftKey){e.preventDefault();commit();}
+            if (e.key==="Escape"){ta.value=note.text;commit();}
+        });
+        ta.addEventListener("blur", commit);
+        ta.addEventListener("click", function(e){e.stopPropagation();});
+    }
+</script>
+</body>
+</html>`;
+
+// ── Window management ─────────────────────────────────────────────────────────
+
+function openWindow() {
+standaloneWindow.simpleMode();
+standaloneWindow.setContent(HTML);
+standaloneWindow.open();
+}
+
+function addNoteNow() {
+if (!currentFile) { core.osd("No file loaded."); return; }
+const pos = core.status.position;
+core.pause();
+openWindow();
+}
+
+// ── Menu ──────────────────────────────────────────────────────────────────────
+
+menu.addItem(menu.item("Add Note at Current Position", addNoteNow, { keyBinding: "n" }));
+menu.addItem(menu.item("Show Notes Window", openWindow, { keyBinding: "N" }));
+
+input.onKeyDown("n", function() { addNoteNow(); return true; });
+input.onKeyDown("N", function() { openWindow(); return true; });
+
+// ── IINA events ───────────────────────────────────────────────────────────────
+
+event.on("iina.file-loaded", function() {
+currentFile = core.status.url || null;
+if (windowReady) pushNotes();
+});
+
+// ── Messages from webview ─────────────────────────────────────────────────────
+
+// Webview signals it finished loading
+standaloneWindow.onMessage("ready", function() {
+windowReady = true;
+pushNotes();
+// If addNoteNow() was called, send the compose command now
+if (pendingCompose) {
+standaloneWindow.postMessage("start-compose", pendingCompose);
+pendingCompose = null;
+}
+});
+
+standaloneWindow.onMessage("request-position", function() {
+const pos = core.status.position;
+standaloneWindow.postMessage("start-compose", {
+time: pos,
+timeLabel: formatTime(pos),
+});
+});
+
+standaloneWindow.onMessage("save-note", function(data) {
+if (!currentFile) return;
+const db = loadAll();
+if (!db[currentFile]) db[currentFile] = [];
+db[currentFile].push({
+id: Date.now(),
+time: data.time,
+text: data.text.trim() || "(no comment)",
+createdAt: new Date().toISOString(),
+});
+db[currentFile].sort((a, b) => a.time - b.time);
+saveAll(db);
+core.osd("Note saved at " + formatTime(data.time));
+pushNotes();
+});
+
+standaloneWindow.onMessage("jump-to", function(data) {
+core.seek(data.time - core.status.position);
+core.osd("→ " + formatTime(data.time));
+});
+
+standaloneWindow.onMessage("delete-note", function(data) {
+if (!currentFile) return;
+const db = loadAll();
+if (!db[currentFile]) return;
+db[currentFile] = db[currentFile].filter(n => n.id !== data.id);
+saveAll(db);
+pushNotes();
+});
+
+standaloneWindow.onMessage("edit-note", function(data) {
+if (!currentFile) return;
+const db = loadAll();
+const notes = db[currentFile];
+if (!notes) return;
+const note = notes.find(n => n.id === data.id);
+if (note) { note.text = data.text.trim() || note.text; saveAll(db); pushNotes(); }
+});
