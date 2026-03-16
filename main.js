@@ -1,8 +1,6 @@
 const { core, event, standaloneWindow, menu, input, file, utils, console: con } = iina;
 
-// ── Storage — файл заметок лежит рядом с видео ────────────────────────────────
-// /path/to/movie.mkv  →  /path/to/movie.note
-// Запись через utils.exec потому что file.write/delete ограничены @tmp/@data
+// ── Storage ───────────────────────────────────────────────────────────────────
 
 function notesPath(videoUrl) {
     let path = videoUrl;
@@ -29,10 +27,8 @@ async function saveNotes(videoUrl, notes) {
         const dest = notesPath(videoUrl);
         const tmp = "@tmp/notes_pending.json";
         const content = JSON.stringify(notes, null, 2);
-
         if (file.exists(tmp)) file.delete(tmp);
         file.write(tmp, content);
-
         const tmpReal = utils.resolvePath(tmp);
         const result = await utils.exec("/bin/mv", ["-f", tmpReal, dest]);
         if (result.status !== 0) {
