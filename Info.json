@@ -1,7 +1,7 @@
 {
   "name": "Timecode Notes",
   "identifier": "com.github.serikkassimov.timecode-notes",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "description": "Add timestamped notes while watching videos. Jump back to any moment instantly. Notes are saved next to the video file as .note files.",
   "author": {
     "name": "Serik Kassimov",
@@ -13,5 +13,5 @@
     "file-system"
   ],
   "ghRepo": "serikkassimov/timecode-notes",
-  "ghVersion": 2
+  "ghVersion": 3
 }

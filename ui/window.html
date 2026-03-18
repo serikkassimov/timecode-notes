@@ -147,24 +147,22 @@
         #btn-sort {
             background: none; border: none; color: #636366; cursor: pointer;
             padding: 4px 5px; border-radius: 6px; line-height: 1; flex-shrink: 0;
-            font-size: 11px; font-weight: 600; letter-spacing: .02em;
             display: flex; align-items: center; gap: 3px;
         }
         #btn-sort:hover { color: #f2f2f7; background: rgba(255,255,255,.07); }
-        #btn-sort.desc { color: #8e8e93; }
     </style>
 </head>
 <body>
 
 <div id="toolbar">
     <span id="fname">No file loaded</span>
-    <button id="btn-sort" data-clickable title="Toggle sort order">
-        <svg id="sort-icon" width="12" height="12" viewBox="0 0 12 12" fill="none">
-            <line x1="1" y1="3" x2="11" y2="3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-            <line x1="1" y1="6" x2="8"  y2="6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-            <line x1="1" y1="9" x2="5"  y2="9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+    <button id="btn-sort" data-clickable title="Sorted by time: oldest first">
+        <svg id="sort-icon" width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <line x1="2" y1="4" x2="12" y2="4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            <line x1="2" y1="7" x2="9"  y2="7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            <line x1="2" y1="10" x2="6" y2="10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            <polyline points="11,6 13,9 11,12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <span id="sort-label">ASC</span>
     </button>
     <button id="btn-search" data-clickable title="Search notes">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -226,8 +224,11 @@
 
     document.getElementById("btn-sort").addEventListener("click", function() {
         sortAsc = !sortAsc;
-        document.getElementById("sort-label").textContent = sortAsc ? "ASC" : "DESC";
-        this.classList.toggle("desc", !sortAsc);
+        // стрелка вниз = ASC (старые сверху), стрелка вверх = DESC (новые сверху)
+        document.getElementById("sort-icon").innerHTML = sortAsc
+            ? '<line x1="2" y1="4" x2="12" y2="4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="2" y1="7" x2="9" y2="7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="2" y1="10" x2="6" y2="10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><polyline points="11,6 13,9 11,12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>'
+            : '<line x1="2" y1="4" x2="12" y2="4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="2" y1="7" x2="9" y2="7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><line x1="2" y1="10" x2="6" y2="10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><polyline points="11,12 13,9 11,6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>';
+        this.title = sortAsc ? "Sorted by time: oldest first" : "Sorted by time: newest first";
         applyFilter();
     });
 
