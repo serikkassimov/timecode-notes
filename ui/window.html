@@ -142,12 +142,30 @@
         }
         #btn-search:hover { color: #f2f2f7; background: rgba(255,255,255,.07); }
         #btn-search.on { color: #E8593C; }
+
+        /* кнопка сортировки */
+        #btn-sort {
+            background: none; border: none; color: #636366; cursor: pointer;
+            padding: 4px 5px; border-radius: 6px; line-height: 1; flex-shrink: 0;
+            font-size: 11px; font-weight: 600; letter-spacing: .02em;
+            display: flex; align-items: center; gap: 3px;
+        }
+        #btn-sort:hover { color: #f2f2f7; background: rgba(255,255,255,.07); }
+        #btn-sort.desc { color: #8e8e93; }
     </style>
 </head>
 <body>
 
 <div id="toolbar">
     <span id="fname">No file loaded</span>
+    <button id="btn-sort" data-clickable title="Toggle sort order">
+        <svg id="sort-icon" width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <line x1="1" y1="3" x2="11" y2="3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            <line x1="1" y1="6" x2="8"  y2="6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            <line x1="1" y1="9" x2="5"  y2="9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+        <span id="sort-label">ASC</span>
+    </button>
     <button id="btn-search" data-clickable title="Search notes">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
             <circle cx="6" cy="6" r="4.2" stroke="currentColor" stroke-width="1.4"/>
@@ -179,8 +197,9 @@
 
 <script>
     var composeTime = 0;
-    var allNotes = [];   // полный список — никогда не фильтруем оригинал
+    var allNotes = [];
     var searchQuery = "";
+    var sortAsc = true;   // true = по возрастанию времени, false = по убыванию
 
     // ── Tell main.js we are ready ─────────────────────────────────────────────────
     setTimeout(function() {
@@ -201,6 +220,15 @@
         document.getElementById("compose-ta").value = "";
         document.getElementById("compose").classList.add("on");
         document.getElementById("compose-ta").focus();
+    });
+
+    // ── Sort ──────────────────────────────────────────────────────────────────────
+
+    document.getElementById("btn-sort").addEventListener("click", function() {
+        sortAsc = !sortAsc;
+        document.getElementById("sort-label").textContent = sortAsc ? "ASC" : "DESC";
+        this.classList.toggle("desc", !sortAsc);
+        applyFilter();
     });
 
     // ── Search ────────────────────────────────────────────────────────────────────
@@ -235,19 +263,24 @@
 
     function applyFilter() {
         var q = searchQuery;
-        if (!q) {
-            renderList(allNotes, "");
-            document.getElementById("search-count").textContent = "";
-            return;
-        }
-        var filtered = allNotes.filter(function(n) {
-            return n.text.toLowerCase().indexOf(q) !== -1;
+        var result = q
+            ? allNotes.filter(function(n) { return n.text.toLowerCase().indexOf(q) !== -1; })
+            : allNotes.slice(); // копия чтобы не мутировать оригинал
+
+        // сортировка
+        result.sort(function(a, b) {
+            return sortAsc ? a.time - b.time : b.time - a.time;
         });
-        renderList(filtered, q);
-        var total = allNotes.length;
-        var found = filtered.length;
-        document.getElementById("search-count").textContent =
-            found === 0 ? "No matches" : found + " of " + total;
+
+        renderList(result, q);
+
+        if (q) {
+            var found = result.length;
+            document.getElementById("search-count").textContent =
+                found === 0 ? "No matches" : found + " of " + allNotes.length;
+        } else {
+            document.getElementById("search-count").textContent = "";
+        }
     }
 
     // ── Buttons ───────────────────────────────────────────────────────────────────
